@@ -1,0 +1,5 @@
+Guarda aqui todos los sonidos reales del juego (.mp3 o .wav):
+- Disparos de armas (ej: id_201_ak47_shot.mp3)
+- Recargas, pasos, slide, salto
+- Puertas, muros, curacion, escudo, hitmarker
+- Musica del lobby y efectos de botones
