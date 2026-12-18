@@ -1,0 +1,1 @@
+Guarda aqui los mapa_*.json exportados desde Vortex Studio (F9).
