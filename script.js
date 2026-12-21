@@ -36,6 +36,28 @@
       { min:3200, short:'IR', name:'Irreal' }
     ];
     function getRank(rp) { let c = RANKS[0]; for (const r of RANKS) if (rp >= r.min) c = r; return c; }
+    function getRankEmblemUrl(rankName) {
+      const k = String(rankName || '').toLowerCase();
+      const map = {
+        bronce: './assets/ui/503_emblema_rango_bronce.png',
+        plata: './assets/ui/503_emblema_rango_plata.png',
+        oro: './assets/ui/503_emblema_rango_oro.png',
+        platino: './assets/ui/504_emblema_rango_platino.png',
+        diamante: './assets/ui/504_emblema_rango_diamante.png',
+        maestro: './assets/ui/504_emblema_rango_maestro.png',
+        inmortal: './assets/ui/504_emblema_rango_maestro.png',
+        radiante: './assets/ui/504_emblema_rango_maestro.png'
+      };
+      return map[k] || map.bronce;
+    }
+    function setRankBadgeVisual(el, rk, imgCls) {
+      if (!el || !rk) return;
+      if (typeof SFX !== 'undefined' && SFX._isHttp && SFX._isHttp()) {
+        el.innerHTML = `<img src="${getRankEmblemUrl(rk.name)}" alt="${rk.short}" class="${imgCls}" onerror="this.parentElement.textContent='${rk.short}'"/>`;
+      } else {
+        el.textContent = rk.short;
+      }
+    }
 
     const ALLY_NAMES = ['Mateo', 'Lucas', 'Santi', 'Diego'];
     const ENEMY_NAMES = ['Juan', 'Kevin', 'Brayan', 'Nico', 'Toby'];
@@ -440,17 +462,52 @@
     function buildWorldMap(worldId, mapDef) {
       while (mapGroup.children.length) mapGroup.remove(mapGroup.children[0]);
       obstacles = []; spawnGates = []; doors = []; houseStairs.length = 0; currentMapDef = mapDef;
-      if (appState !== 'lobby') { scene.background = new THREE.Color(mapDef.sky); scene.fog = new THREE.FogExp2(mapDef.fog, 0.0052); }
-      const fl = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_HALF * 2.5, ARENA_HALF * 2.5), new THREE.MeshStandardMaterial({ map: makeGroundTex(mapDef.ground, mapDef.groundAlt, mapDef.grid), roughness: 0.92 }));
+      if (appState !== 'lobby') {
+        scene.background = new THREE.Color(mapDef.sky);
+        scene.fog = new THREE.FogExp2(mapDef.fog, 0.0052);
+        if (SFX._isHttp && SFX._isHttp() && typeof VORTEX_TEX_LOADER !== 'undefined') {
+          try {
+            VORTEX_TEX_LOADER.load('./assets/textures/420_cielo_skybox.jpg', tex => {
+              if (appState !== 'lobby') { scene.background = tex; }
+            }, undefined, () => {});
+          } catch (_) {}
+        }
+      }
+      const floorMat = new THREE.MeshStandardMaterial({ map: makeGroundTex(mapDef.ground, mapDef.groundAlt, mapDef.grid), roughness: 0.92 });
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_HALF * 2.5, ARENA_HALF * 2.5), floorMat);
       fl.userData.edLabel = 'Piso del Mapa'; fl.userData.isFloor = true;
       fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; mapGroup.add(fl);
+      if (SFX._isHttp && SFX._isHttp() && typeof VORTEX_TEX_LOADER !== 'undefined') {
+        const mn = String(mapDef.name || '').toLowerCase();
+        const floorFile = mn.includes('puerto') ? '402_puerto_industrial_piso.png'
+          : (mn.includes('ártic') || mn.includes('artic')) ? '403_base_artica_piso.png'
+          : mn.includes('desierto') ? '404_desierto_rojo_piso.png'
+          : mn.includes('fortaleza') ? '405_fortaleza_nocturna_piso.png'
+          : '401_distrito_cero_piso.png';
+        try {
+          VORTEX_TEX_LOADER.load('./assets/textures/' + floorFile, tex => {
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(16, 16);
+            floorMat.map = tex; floorMat.needsUpdate = true;
+          }, undefined, () => {});
+        } catch (_) {}
+      }
       addStrip(0, 56, 62, 12, mapDef.stripA); addStrip(0, -56, 62, 12, mapDef.stripB); addStrip(0, 0, 140, 2.6, mapDef.mid);
 
       // Perimeter walls (156x156 arena!)
+      const pWallStart = mapGroup.children.length;
       addBlock(0, -ARENA_HALF, ARENA_HALF * 2 + 2, 8.5, 2.4, mapDef.wall, null, mapDef.stripB);
       addBlock(0, ARENA_HALF, ARENA_HALF * 2 + 2, 8.5, 2.4, mapDef.wall, null, mapDef.stripA);
       addBlock(-ARENA_HALF, 0, 2.4, 8.5, ARENA_HALF * 2 + 2, mapDef.wall);
       addBlock(ARENA_HALF, 0, 2.4, 8.5, ARENA_HALF * 2 + 2, mapDef.wall);
+      if (SFX._isHttp && SFX._isHttp() && typeof VORTEX_TEX_LOADER !== 'undefined') {
+        try {
+          const pWallObjs = mapGroup.children.slice(pWallStart);
+          VORTEX_TEX_LOADER.load('./assets/textures/413_pared_perimetral.png', tex => {
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(10, 1);
+            pWallObjs.forEach(o => { if (o.isMesh && o.material && !o.material.emissiveIntensity) { o.material.map = tex; o.material.needsUpdate = true; } });
+          }, undefined, () => {});
+        } catch (_) {}
+      }
 
       // BIGGER multi-zone houses & compounds across flanks + mid + spawn approaches
       const layouts = [
@@ -1035,14 +1092,70 @@
     };
     const ak47IdleGroup = new THREE.Group(); ak47IdleGroup.visible = false;
     const ak47ReloadGroup = new THREE.Group(); ak47ReloadGroup.visible = false;
-    priGroup.add(ak47IdleGroup, ak47ReloadGroup);
+    const priCustomGroup = new THREE.Group(); priCustomGroup.visible = false;
+    priGroup.add(ak47IdleGroup, ak47ReloadGroup, priCustomGroup);
+    window.VORTEX_WEAPON_RELOADS = {};
+    window.VORTEX_WEAPON_MIXERS = {};
+    window.VORTEX_TEXTURES = {};
     let ak47IdleReady = false, ak47ReloadReady = false, ak47ReloadMixer = null, ak47ReloadAction = null;
+    let _activePriCustomId = null, _activePriReloadId = null, _activeSecCustomId = null, _activeSecReloadId = null;
+    function normalizeLoadedWeapon(obj, targetLen = 0.72) {
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = new THREE.Vector3(); box.getSize(size);
+      const maxDim = Math.max(0.001, size.x, size.y, size.z);
+      const sc = targetLen / maxDim;
+      obj.scale.setScalar(sc);
+      const center = new THREE.Vector3(); box.getCenter(center);
+      obj.position.sub(center.multiplyScalar(sc));
+      obj.rotation.y = Math.PI;
+      return obj;
+    }
     function syncPrimaryModelState() {
-      const useCustomAk = (typeof cfg !== 'undefined' && cfg.primaryId === 'ak47' && ak47IdleReady);
-      const useReloadAk = (useCustomAk && typeof player !== 'undefined' && player.reloading && ak47ReloadReady);
-      priProceduralGroup.visible = !useCustomAk;
-      ak47IdleGroup.visible = useCustomAk && !useReloadAk;
-      ak47ReloadGroup.visible = useReloadAk;
+      const pid = (typeof cfg !== 'undefined') ? cfg.primaryId : 'ak47';
+      const isRel = (typeof player !== 'undefined' && player.reloading && player.slot === 0);
+      if (pid === 'ak47' && ak47IdleReady) {
+        priCustomGroup.visible = false;
+        const useReloadAk = (isRel && ak47ReloadReady);
+        priProceduralGroup.visible = false;
+        ak47IdleGroup.visible = !useReloadAk;
+        ak47ReloadGroup.visible = useReloadAk;
+        return;
+      }
+      const extIdle = window.VORTEX_WEAPON_MODELS && window.VORTEX_WEAPON_MODELS[pid];
+      const extRel = window.VORTEX_WEAPON_RELOADS && window.VORTEX_WEAPON_RELOADS[pid];
+      if (extIdle) {
+        const showRel = isRel && !!extRel;
+        const wantObj = showRel ? extRel : extIdle;
+        if ((showRel ? _activePriReloadId : _activePriCustomId) !== pid || (priCustomGroup.children[0] !== wantObj)) {
+          while (priCustomGroup.children.length) priCustomGroup.remove(priCustomGroup.children[0]);
+          priCustomGroup.add(wantObj);
+          _activePriCustomId = pid; _activePriReloadId = showRel ? pid : null;
+        }
+        ak47IdleGroup.visible = false; ak47ReloadGroup.visible = false;
+        priProceduralGroup.visible = false; priCustomGroup.visible = true;
+      } else {
+        ak47IdleGroup.visible = false; ak47ReloadGroup.visible = false;
+        priCustomGroup.visible = false; priProceduralGroup.visible = true;
+      }
+    }
+    function syncSecondaryModelState() {
+      const sid = (typeof cfg !== 'undefined') ? cfg.secondaryId : 'mp5';
+      const isRel = (typeof player !== 'undefined' && player.reloading && player.slot === 1);
+      const extIdle = window.VORTEX_WEAPON_MODELS && window.VORTEX_WEAPON_MODELS[sid];
+      const extRel = window.VORTEX_WEAPON_RELOADS && window.VORTEX_WEAPON_RELOADS[sid];
+      if (typeof secProceduralGroup === 'undefined' || typeof secCustomGroup === 'undefined') return;
+      if (extIdle) {
+        const showRel = isRel && !!extRel;
+        const wantObj = showRel ? extRel : extIdle;
+        if ((showRel ? _activeSecReloadId : _activeSecCustomId) !== sid || (secCustomGroup.children[0] !== wantObj)) {
+          while (secCustomGroup.children.length) secCustomGroup.remove(secCustomGroup.children[0]);
+          secCustomGroup.add(wantObj);
+          _activeSecCustomId = sid; _activeSecReloadId = showRel ? sid : null;
+        }
+        secProceduralGroup.visible = false; secCustomGroup.visible = true;
+      } else {
+        secCustomGroup.visible = false; secProceduralGroup.visible = true;
+      }
     }
     function b64ToArrayBuffer(b64) {
       const bin = atob(b64); const len = bin.length; const bytes = new Uint8Array(len);
@@ -1092,10 +1205,60 @@
           if (id === 'ak47' || !meta.model) return;
           try {
             gl.load('./assets/models/' + meta.model, gltf => {
-              window.VORTEX_WEAPON_MODELS[id] = gltf.scene;
+              const norm = normalizeLoadedWeapon(gltf.scene, id === 'punos' ? 0.45 : 0.68);
+              window.VORTEX_WEAPON_MODELS[id] = norm;
+              if (id === 'punos' && typeof fistsGroup !== 'undefined') {
+                const fWrap = new THREE.Group(); fWrap.add(norm); fWrap.position.set(0, -0.22, -0.45);
+                fistsGroup.add(fWrap);
+                if (typeof fistL !== 'undefined') fistL.visible = false;
+                if (typeof fistR !== 'undefined') fistR.visible = false;
+              }
+              syncPrimaryModelState(); syncSecondaryModelState();
             }, undefined, () => {});
           } catch (_) {}
+          if (meta.reload) {
+            try {
+              gl.load('./assets/models/' + meta.reload, gltf => {
+                const norm = normalizeLoadedWeapon(gltf.scene, 0.68);
+                window.VORTEX_WEAPON_RELOADS[id] = norm;
+                if (gltf.animations && gltf.animations.length) {
+                  const mx = new THREE.AnimationMixer(norm);
+                  const act = mx.clipAction(gltf.animations[0]);
+                  act.setLoop(THREE.LoopOnce, 1);
+                  act.clampWhenFinished = true;
+                  window.VORTEX_WEAPON_MIXERS[id] = { mixer: mx, action: act };
+                }
+                syncPrimaryModelState(); syncSecondaryModelState();
+              }, undefined, () => {});
+            } catch (_) {}
+          }
         });
+        // Load muzzle flash (126), editable wall (417), stair (418), and damage overlay (513)
+        if (typeof VORTEX_TEX_LOADER !== 'undefined') {
+          try {
+            VORTEX_TEX_LOADER.load('./assets/textures/126_fogonazo.png', tex => {
+              window.VORTEX_TEXTURES.fogonazo = tex;
+              try { if (typeof priFlash !== 'undefined') { priFlash.material.map = tex; priFlash.material.needsUpdate = true; } } catch (_) {}
+              try { if (typeof secFlash !== 'undefined') { secFlash.material.map = tex; secFlash.material.needsUpdate = true; } } catch (_) {}
+            }, undefined, () => {});
+            ['417_muro_editable.png', '418_escalera_jugador.png', '513_textura_dano.png'].forEach(fn => {
+              VORTEX_TEX_LOADER.load('./assets/textures/' + fn, tex => { window.VORTEX_TEXTURES[fn] = tex; }, undefined, () => {});
+            });
+          } catch (_) {}
+        }
+        // Expose optional async loader for map 3D props (410-412, 414-416, 419) & lobby hangar (306)
+        window.VORTEX_PROPS_CACHE = {};
+        window.VORTEX_LOAD_MAP_PROPS = function() {
+          if (!SFX._isHttp()) return;
+          const props = (window.VORTEX_ASSETS.maps && window.VORTEX_ASSETS.maps.props) || {};
+          Object.entries(props).forEach(([k, fn]) => {
+            if (window.VORTEX_PROPS_CACHE[k]) return;
+            try { gl.load('./assets/models/' + fn, g => { window.VORTEX_PROPS_CACHE[k] = g.scene; }, undefined, () => {}); } catch (_) {}
+          });
+          if (window.VORTEX_ASSETS.characters && window.VORTEX_ASSETS.characters.hangarLobby && !window.VORTEX_PROPS_CACHE.hangarLobby) {
+            try { gl.load('./assets/models/' + window.VORTEX_ASSETS.characters.hangarLobby, g => { window.VORTEX_PROPS_CACHE.hangarLobby = g.scene; }, undefined, () => {}); } catch (_) {}
+          }
+        };
       } catch (_) {}
     })();
     const priMuzzleTip = new THREE.Object3D(); priMuzzleTip.position.set(0, 0.024, -0.82); priGroup.add(priMuzzleTip);
@@ -1110,13 +1273,16 @@
     const secAccMat  = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0ea5e9, emissiveIntensity: 0.65 });
     const secGroup = new THREE.Group();
     secGroup.scale.setScalar(1.26);
-    secGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.112, 0.4), secBodyMat));
-    const sStrip = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.02, 0.28), secAccMat); sStrip.position.set(0, 0.024, -0.02); secGroup.add(sStrip);
-    const sShroud = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.074, 0.18), secTrimMat); sShroud.position.set(0, 0.01, -0.25); secGroup.add(sShroud);
-    const sBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.24, 12), secBodyMat); sBarrel.rotation.x = Math.PI / 2; sBarrel.position.set(0, 0.02, -0.34); secGroup.add(sBarrel);
-    const sSight = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.0055, 8, 18), secBodyMat); sSight.position.set(0, 0.078, -0.14); secGroup.add(sSight);
-    const sDot = new THREE.Mesh(new THREE.SphereGeometry(0.005, 8, 8), secAccMat); sDot.position.set(0, 0.078, -0.14); secGroup.add(sDot);
-    const sMag = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.18, 0.068), secTrimMat); sMag.position.set(0, -0.125, -0.08); sMag.rotation.x = 0.18; secGroup.add(sMag);
+    const secProceduralGroup = new THREE.Group();
+    const secCustomGroup = new THREE.Group(); secCustomGroup.visible = false;
+    secGroup.add(secProceduralGroup, secCustomGroup);
+    secProceduralGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.112, 0.4), secBodyMat));
+    const sStrip = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.02, 0.28), secAccMat); sStrip.position.set(0, 0.024, -0.02); secProceduralGroup.add(sStrip);
+    const sShroud = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.074, 0.18), secTrimMat); sShroud.position.set(0, 0.01, -0.25); secProceduralGroup.add(sShroud);
+    const sBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.24, 12), secBodyMat); sBarrel.rotation.x = Math.PI / 2; sBarrel.position.set(0, 0.02, -0.34); secProceduralGroup.add(sBarrel);
+    const sSight = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.0055, 8, 18), secBodyMat); sSight.position.set(0, 0.078, -0.14); secProceduralGroup.add(sSight);
+    const sDot = new THREE.Mesh(new THREE.SphereGeometry(0.005, 8, 8), secAccMat); sDot.position.set(0, 0.078, -0.14); secProceduralGroup.add(sDot);
+    const sMag = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.18, 0.068), secTrimMat); sMag.position.set(0, -0.125, -0.08); sMag.rotation.x = 0.18; secProceduralGroup.add(sMag);
     const secMuzzleTip = new THREE.Object3D(); secMuzzleTip.position.set(0, 0.02, -0.47); secGroup.add(secMuzzleTip);
     const secFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeMuzzleTex('#7dd3fc', 'rgba(14,165,233,0.75)'), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     secFlash.position.set(0, 0.024, -0.49); secFlash.scale.set(0.24, 0.24, 1); secGroup.add(secFlash);
@@ -1160,13 +1326,27 @@
       document.getElementById('lbl-sec-name').textContent = slots[1].name;
       document.getElementById('slot-0-name').textContent = slots[0].name;
       document.getElementById('slot-1-name').textContent = slots[1].name;
+      const getWeaponIconUrl = (wid) => {
+        if (CUSTOM_WEAPON_ICONS && CUSTOM_WEAPON_ICONS[wid]) return CUSTOM_WEAPON_ICONS[wid];
+        if (SFX._isHttp && SFX._isHttp() && window.VORTEX_ASSETS && window.VORTEX_ASSETS.weapons && window.VORTEX_ASSETS.weapons[wid] && window.VORTEX_ASSETS.weapons[wid].icon) {
+          return './assets/ui/' + window.VORTEX_ASSETS.weapons[wid].icon;
+        }
+        return '';
+      };
       const s0Img = document.getElementById('slot-0-img'), s0Svg = document.getElementById('slot-0-svg');
       if (s0Img && s0Svg) {
-        const ic = CUSTOM_WEAPON_ICONS[cfg.primaryId];
+        const ic = getWeaponIconUrl(cfg.primaryId);
         if (ic) { s0Img.src = ic; s0Img.classList.remove('hidden'); s0Svg.classList.add('hidden'); }
         else { s0Img.classList.add('hidden'); s0Svg.classList.remove('hidden'); }
       }
+      const s1Img = document.getElementById('slot-1-img'), s1Svg = document.getElementById('slot-1-svg');
+      if (s1Img && s1Svg) {
+        const ic2 = getWeaponIconUrl(cfg.secondaryId);
+        if (ic2) { s1Img.src = ic2; s1Img.classList.remove('hidden'); s1Svg.classList.add('hidden'); }
+        else { s1Img.classList.add('hidden'); s1Svg.classList.remove('hidden'); }
+      }
       if (typeof syncPrimaryModelState === 'function') syncPrimaryModelState();
+      if (typeof syncSecondaryModelState === 'function') syncSecondaryModelState();
     }
 
     function updateWeaponVisibility() {
@@ -1177,6 +1357,7 @@
       shieldDrinkGroup.visible = show && player.shieldDrinking;
       weaponModels.forEach((m, i) => m.visible = show && !busyItem && !player.buildMode && !player.editingWall && i === player.slot);
       if (typeof syncPrimaryModelState === 'function') syncPrimaryModelState();
+      if (typeof syncSecondaryModelState === 'function') syncSecondaryModelState();
       ghostWall.visible = show && player.buildMode && !player.stairMode;
       ghostStair.visible = show && player.buildMode && player.stairMode;
       updateHUD();
@@ -1661,12 +1842,19 @@
       if ((appState !== 'playing' && appState !== 'round_end') || !player.alive || player.reloading || player.healing || w.mag === Infinity) return;
       if (player.ammo[player.slot] >= w.mag || player.reserve[player.slot] <= 0) return;
       player.reloading = true; player.reloadTimer = w.reload; SFX.init(); SFX.reload();
-      if (cfg.primaryId === 'ak47' && ak47ReloadAction && ak47ReloadMixer) {
+      const activeWid = (player.slot === 0) ? cfg.primaryId : cfg.secondaryId;
+      if (activeWid === 'ak47' && ak47ReloadAction && ak47ReloadMixer) {
         ak47ReloadAction.reset();
         ak47ReloadAction.setEffectiveTimeScale(1.4 / Math.max(0.1, w.reload));
         ak47ReloadAction.play();
+      } else if (window.VORTEX_WEAPON_MIXERS && window.VORTEX_WEAPON_MIXERS[activeWid]) {
+        const mObj = window.VORTEX_WEAPON_MIXERS[activeWid];
+        mObj.action.reset();
+        mObj.action.setEffectiveTimeScale(1.2 / Math.max(0.1, w.reload));
+        mObj.action.play();
       }
       if (typeof syncPrimaryModelState === 'function') syncPrimaryModelState();
+      if (typeof syncSecondaryModelState === 'function') syncSecondaryModelState();
     }
     function handleCrouchOrSlide() {
       if ((appState !== 'playing' && appState !== 'round_end') || !player.alive) return;
@@ -1906,12 +2094,12 @@
       document.getElementById('team-b-dots').innerHTML = mkDots(aliveB, 'bg-rose-400');
       [0,1,2].forEach(i => document.getElementById(`slot-${i}`)?.classList.toggle('active', i === player.slot && !player.buildMode));
       const rk = getRank(cfg.rp);
-      document.getElementById('rank-badge-top').textContent = rk.short;
+      setRankBadgeVisual(document.getElementById('rank-badge-top'), rk, 'w-full h-full object-contain');
       document.getElementById('lobby-rank-name').textContent = rk.name;
       const rIdx = RANKS.indexOf(rk), nextR = RANKS[Math.min(RANKS.length - 1, rIdx + 1)];
       const curSpan = Math.max(1, nextR.min - rk.min);
       const pctR = nextR === rk ? 100 : Math.min(100, Math.round(((cfg.rp - rk.min) / curSpan) * 100));
-      const rIco = document.getElementById('lobby-rank-icon'); if (rIco) rIco.textContent = rk.short;
+      const rIco = document.getElementById('lobby-rank-icon'); if (rIco) setRankBadgeVisual(rIco, rk, 'w-full h-full object-contain');
       const rTit = document.getElementById('lobby-rank-title'); if (rTit) rTit.textContent = rk.name;
       const rCur = document.getElementById('lobby-rp-card'); if (rCur) rCur.textContent = cfg.rp;
       const rNxt = document.getElementById('lobby-rp-next'); if (rNxt) rNxt.textContent = nextR.min;
@@ -2811,9 +2999,13 @@
         else if (player.ads) { tx = 0; ty = -0.255; tz = -0.84; } // Clean ADS gap below center crosshair
         else if (player.sprinting) { tx = 0.24; ty = -0.19; tz = -0.68; rx = 0.34; ry = 0.16 + Math.sin(player.bobTime * 0.5) * 0.06; rz = -0.14 + Math.cos(player.bobTime) * 0.04; }
         if (player.reloading) {
-          if (cfg.primaryId === 'ak47' && ak47ReloadReady && ak47ReloadMixer) {
+          const activeWid = (player.slot === 0) ? cfg.primaryId : cfg.secondaryId;
+          if (activeWid === 'ak47' && ak47ReloadReady && ak47ReloadMixer) {
             ty -= 0.03; rx = -0.06; rz = 0.08;
             ak47ReloadMixer.update(dt);
+          } else if (window.VORTEX_WEAPON_MIXERS && window.VORTEX_WEAPON_MIXERS[activeWid]) {
+            ty -= 0.03; rx = -0.06; rz = 0.08;
+            window.VORTEX_WEAPON_MIXERS[activeWid].mixer.update(dt);
           } else {
             ty -= 0.11; rx = -0.32; rz = 0.22;
           }
@@ -3811,10 +4003,15 @@
 
     function renderMissionCard(m) {
       const isDone = !!bpState.done[m.id];
+      const isWeekly = String(m.id || '').startsWith('w');
+      const mIcon = isWeekly ? './assets/ui/607_icono_mision_semanal.png' : './assets/ui/607_icono_mision_diaria.png';
       return `<div class="p-3 rounded bg-slate-900/80 border ${isDone ? 'border-emerald-400/70' : 'border-slate-600/60'} flex items-center justify-between gap-2">
-        <div>
-          <div class="font-display font-bold text-xs text-white">${m.title}</div>
-          <div class="text-[10px] text-slate-300">${m.desc}</div>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img src="${mIcon}" alt="" class="w-7 h-7 object-contain shrink-0 rounded" onerror="this.style.display='none'"/>
+          <div class="min-w-0">
+            <div class="font-display font-bold text-xs text-white">${m.title}</div>
+            <div class="text-[10px] text-slate-300">${m.desc}</div>
+          </div>
         </div>
         <button data-mid="${m.id}" data-mpts="${m.pts}" class="mission-claim-btn px-2.5 py-1 rounded text-[10px] font-bold shrink-0 cursor-pointer ${isDone ? 'bg-emerald-600/40 text-emerald-200 cursor-default' : 'bg-amber-500 hover:bg-amber-400 text-slate-950'}">${isDone ? '✓ +' + m.pts : 'Reclamar +' + m.pts}</button>
       </div>`;
@@ -3835,11 +4032,11 @@
     }
 
     const BP_REWARD_TYPES = [
-      { type:'Créditos', label:'+$200 Créditos', icon:'💵', idBase:601 },
-      { type:'Marco', label:'Marco Especial', icon:'🖼', idBase:602 },
-      { type:'Color Arma', label:'Estilo Táctico', icon:'🎨', idBase:603 },
-      { type:'Emblema', label:'Insignia', icon:'🏅', idBase:604 },
-      { type:'Skin Base', label:'Recompensa Épica', icon:'⭐', idBase:605 }
+      { type:'Créditos', label:'+$200 Créditos', icon:'💵', img:'./assets/ui/602_icono_creditos.png', idBase:601 },
+      { type:'Marco', label:'Marco Especial', icon:'🖼', img:'./assets/ui/603_icono_marco.png', idBase:602 },
+      { type:'Color Arma', label:'Estilo Táctico', icon:'🎨', img:'./assets/ui/604_icono_estilo_arma.png', idBase:603 },
+      { type:'Emblema', label:'Insignia', icon:'🏅', img:'./assets/ui/605_icono_insignia.png', idBase:604 },
+      { type:'Skin Base', label:'Recompensa Épica', icon:'⭐', img:'./assets/ui/606_recompensa_epica_100.png', idBase:605 }
     ];
     function renderBattlePass() {
       const grid = document.getElementById('bp-grid');
@@ -3854,9 +4051,16 @@
         const rw = BP_REWARD_TYPES[(i - 1) % BP_REWARD_TYPES.length];
         const unlocked = tier >= i;
         const claimed = !!bpState.claimed[i];
+        const epicImg = (i === 25) ? './assets/ui/606_recompensa_epica_25.png'
+          : (i === 50) ? './assets/ui/606_recompensa_epica_50.png'
+          : (i === 75) ? './assets/ui/606_recompensa_epica_75.png'
+          : (i === 100) ? './assets/ui/606_recompensa_epica_100.png' : rw.img;
+        const iconHtml = (typeof SFX !== 'undefined' && SFX._isHttp && SFX._isHttp() && epicImg)
+          ? `<img src="${epicImg}" alt="" class="w-8 h-8 object-contain mx-auto my-0.5" onerror="this.style.display='none';this.nextElementSibling.style.display='inline'"/><span class="text-lg leading-none my-0.5" style="display:none">${rw.icon}</span>`
+          : `<div class="text-lg leading-none my-0.5">${rw.icon}</div>`;
         html += `<div class="p-2.5 rounded-md border ${unlocked ? (claimed ? 'border-emerald-400/70 bg-emerald-950/35' : 'border-amber-400 bg-amber-950/35') : 'border-slate-700 bg-slate-900/65 opacity-75'} flex flex-col justify-between text-center gap-1">
           <div class="text-[9px] font-display font-bold uppercase ${unlocked ? 'text-amber-300' : 'text-slate-400'}">Nivel ${i}</div>
-          <div class="text-lg leading-none my-0.5">${rw.icon}</div>
+          ${iconHtml}
           <div class="text-[10px] font-bold text-white leading-tight">${rw.label}</div>
           <div class="text-[8px] text-slate-400">GRATIS · ID ${600 + i}</div>
           <button data-tier="${i}" class="bp-claim-btn mt-1 py-0.5 rounded text-[9px] font-bold cursor-pointer ${claimed ? 'bg-emerald-700/50 text-emerald-200' : (unlocked ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400')}">${claimed ? '✓ Obtenido' : (unlocked ? 'Reclamar' : 'Bloqueado')}</button>
